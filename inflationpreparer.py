@@ -3,8 +3,8 @@ from datetime import date
 import pandas as pd
 
 import function.cbr_inflation as cbr_inf
-from function.api_in_function import get_deposit_rates
 from function.display_rate_depo_and_key import avg_result
+from function.get_deposit_rate import get_deposit_rates
 
 
 class InflationRatePreparer:
@@ -15,7 +15,8 @@ class InflationRatePreparer:
     def __init__(self, 
                  inf_override:  list[float] | float|  None = None,
                  deposit_rate: float | None = None,
-                 deposit_decrement: float | None = None):
+                 deposit_decrement: float | None = None,
+                 base_override: float | None= None) -> pd.DataFrame: # type: ignore
         """
         Конструктор: задаём начальные параметры.
         Если параметры не заданы, будут использованы данные из API.
@@ -23,7 +24,8 @@ class InflationRatePreparer:
         self.inf_override = inf_override
         self.deposit_rate = deposit_rate
         self.deposit_decrement = deposit_decrement
-        self.data = None          # здесь будет итоговая таблица
+        self.base_override = base_override
+        self.data: pd.DataFrame | None = None          # здесь будет итоговая таблица
         self.update()             # сразу считаем
         # self.forecast_years = None
     def _normalize_inf(self, value):
@@ -39,10 +41,14 @@ class InflationRatePreparer:
         inf_d = inf.copy()
         inf_d['Год'] = inf_d['date'].dt.year
         inf_d.rename(columns={'inflation': 'Инфляция', 'target': 'Цель по инфляции'}, inplace=True)
-        inf_d = inf_d[['Год', 'Инфляция']].tail(1)
+        inf_d = inf_d[['Год', 'Инфляция']].tail(1).reset_index(drop=True)
+        if self.base_override is not None:
+            if self.base_override <= 0:
+                raise ValueError("base_override — инфляция в процентах, например 7.35")
+            inf_d.loc[inf_d.index[-1],'Инфляция'] = self.base_override
 
         # 2. Прогнозные годы
-        current_year = date.today().year  # noqa: DTZ011
+        current_year = date.today().year  
         self.forecast_years = [current_year + 1, current_year + 2]
 
         # 3. Определяем значения инфляции для прогнозных лет
@@ -63,7 +69,6 @@ class InflationRatePreparer:
 
         inf2 = pd.DataFrame({'Год': self.forecast_years, 'Инфляция': inf_vals})
         inf_res = pd.concat([inf_d, inf2], ignore_index=True)
-
         # 4. Ставка депозита
         if self.deposit_rate is None:
             df = get_deposit_rates()
@@ -74,13 +79,13 @@ class InflationRatePreparer:
         # 5. Снижение ставки
         if self.deposit_decrement is None:
             dec = avg_result()
-            print(dec)
         else:
             dec = self.deposit_decrement
 
         base = value # оставил для наглядности
         inf_res['Ставка депозита'] = base - dec * inf_res.index
         inf_res[['Инфляция','Ставка депозита']] = inf_res[['Инфляция','Ставка депозита']]/100
+        inf_res['Дефлятор'] = (1 + inf_res['Инфляция']).cumprod()
         self.data = inf_res
 
     def set_parameters(self, inf_override:  list[float] | float|  None = None, deposit_rate=None, deposit_decrement=None):
