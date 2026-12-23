@@ -37,11 +37,9 @@ def get_deposit_rates(
             
             if response.status_code != 200:
                 raw_preview = repr(response.text[:200])
-                print(f"⚠️ Статус {response.status_code}. Сырой ответ: {raw_preview}")
                 return pd.DataFrame()
 
             raw_preview = repr(response.text[:200])
-            print(f"✅ Запрос успешен. Первые 200 символов: {raw_preview}")
             
             data = response.json()
             raw = data.get("RawData", [])
