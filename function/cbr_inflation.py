@@ -1,7 +1,9 @@
+from datetime import datetime
+from xml.etree import ElementTree as ET
+
 import pandas as pd
 import requests
-from xml.etree import ElementTree as ET
-from datetime import datetime
+
 
 def get_inflation(start_date='2013-01-01', end_date=None):
     """
@@ -32,7 +34,7 @@ def get_inflation(start_date='2013-01-01', end_date=None):
     response = requests.post(url, data=body, headers=headers)
     
     if response.status_code != 200:
-        raise Exception(f"Ошибка HTTP: {response.status_code}")
+        raise Exception(f"Ошибка HTTP: {response.status_code}")  # noqa: TRY002
     
     root = ET.fromstring(response.content)
     
@@ -44,10 +46,13 @@ def get_inflation(start_date='2013-01-01', end_date=None):
         target_elem = item.find('AimVal')
         if dts_elem is not None and inf_elem is not None and target_elem is not None:
             # Дата в формате MM.YYYY, превратим в datetime (первый день месяца)
+            assert dts_elem.text is not None
             month, year = dts_elem.text.split('.')
             date_str = f"{year}-{month}-01"
             date = pd.to_datetime(date_str)
+            assert inf_elem.text is not None
             inf_val = float(inf_elem.text.replace(',','.'))
+            assert target_elem.text is not None
             target_val = float(target_elem.text.replace(',','.'))
             data.append({'date': date, 'inflation': inf_val, 'target': target_val})
     
@@ -59,10 +64,13 @@ def get_inflation(start_date='2013-01-01', end_date=None):
             inf_elem = item.find('cbr:infVal', ns)
             target_elem = item.find('cbr:AimVal', ns)
             if dts_elem is not None and inf_elem is not None and target_elem is not None:
+                assert dts_elem.text is not None
                 month, year = dts_elem.text.split('.')
                 date_str = f"{year}-{month}-01"
                 date = pd.to_datetime(date_str)
+                assert inf_elem.text is not None
                 inf_val = float(inf_elem.text.replace(',','.'))
+                assert target_elem.text is not None
                 target_val = float(target_elem.text.replace(',','.'))
                 data.append({'date': date, 'inflation': inf_val, 'target': target_val})
     
@@ -86,3 +94,7 @@ def get_latest_target():
     """
     df = get_inflation()
     return df['target'].iloc[-1]
+
+if __name__ == '__main__':
+    df = get_inflation()
+    print(df)
